@@ -63,9 +63,9 @@ no `=` sign and no position table:
 
 - No `+` or `=`, because they never change. They would be two rows in the embedding
   table that say the same thing at every step.
-- No position table, because addition does not care about the order. The readout adds
-  the two vectors together, so the model cannot learn an answer that depends on which
-  number arrived first.
+- No position table: nothing tells the model which number came first. Addition does not
+  care about the order, and the readout adds the two vectors, so the model cannot learn
+  an answer that depends on which number arrived first.
 
 Two details of the code are not pieces of their own: each step adds its result back
 to the vector it started from, and each step first rescales the vector so that its
