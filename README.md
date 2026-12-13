@@ -176,7 +176,7 @@ and the two worth knowing here are:
 | `make control` | the same run with the decay at zero, which never learns the rule |
 | `make run ARGS="--seed 3"` | another seed, for the run that ends at 97.2% |
 
-The run uses `lr = 0.01`, `wd = 0.005`, 12,000 steps, and the last 2,000 steps take
+The run uses `lr = 0.01`, `wd = 0.005`, 12,000 steps of 128 sums each, and the last 2,000 steps take
 the learning rate to zero, so it settles instead of ending on an oscillation. Five
 seeds measured on this code end between 97.2% and 100% of the unseen sums: 42 and 7 at
 100%, seed 1 at 99.9%, seed 2 at 99.4%, and seed 3 at 97.2%.

@@ -125,6 +125,8 @@ internal static class Program
     /// <summary>Every sum once, in a shuffled order: two tokens and the number to give.</summary>
     private static (Tensor X, Tensor Y) Pairs()
     {
+        // A pair is one index from 0 to 2,808: divide by 53 for the first number,
+        // keep the remainder for the second.
         long[] order = torch.randperm(P * P).data<long>().ToArray();
         long[] tokens = new long[order.Length * 2];
         long[] answers = new long[order.Length];
