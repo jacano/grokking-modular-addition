@@ -12,7 +12,7 @@ differentiation, so the model is one class and the training loop is a handful of
 | --- | ---: |
 | runtime | .NET 11 |
 | dependencies | TorchSharp + libtorch |
-| the data | 53 × 53 = 2,809 sums, built by Pairs(); no data file |
+| the data | 53 × 53 = 2,809 sums, built by `Pairs()`; no data file |
 | the model | **one block, 28 dimensions, one head: 6,888 parameters** |
 | a full run | **about 15 seconds** |
 | result | **100% of the 2,247 unseen sums** |
