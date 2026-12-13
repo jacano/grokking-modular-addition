@@ -181,6 +181,10 @@ the learning rate to zero, so it settles instead of ending on an oscillation. Fi
 seeds measured on this code end between 97.2% and 100% of the unseen sums: 42 and 7 at
 100%, seed 1 at 99.9%, seed 2 at 99.4%, and seed 3 at 97.2%.
 
+The batch is a choice too, and a narrow one: 32 and 64 leave the step too noisy
+(54.6% and 75.9% of the unseen sums at 12,000 steps), 128 and 256 reach 100%, and
+512 reaches 99.0% and takes longer.
+
 ## The end of a run
 
 The run answers four sums it never saw, and draws the chances for one of them:
