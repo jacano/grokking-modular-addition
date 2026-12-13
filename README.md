@@ -120,11 +120,12 @@ as the decay pulls the weights down and the rule takes over.
 
 ## The control
 
-Set the decay to zero and the run never gets there. The same program, with `--wd 0`:
+Set the decay to zero and the run never gets there: `--wd 0` is the same program with
+that one setting changed.
 
 | run | unseen acc at 12,000 | size of the weights |
 | --- | ---: | ---: |
-| with decay | **100%** | 11.3 |
+| with decay 0.005 | **100%** | 11.3 |
 | no decay | 20.1% | 37.7 |
 
 Without the decay the model memorizes every training sum by step 1,000 and answers
