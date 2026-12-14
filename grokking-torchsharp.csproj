@@ -7,6 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>grokking-torchsharp</AssemblyName>
     <RootNamespace>Grokking</RootNamespace>
+    <!-- No culture anywhere: the CSV writes a dot for every decimal, on any machine. -->
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
