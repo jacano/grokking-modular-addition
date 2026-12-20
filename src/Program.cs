@@ -19,7 +19,7 @@ namespace Grokking;
 internal static class Program
 {
     // Settings. The article uses exactly these values.
-    internal const int P = 53;            // the modulus: answers go from 0 to 52
+    internal const int Modulus = 53;            // the modulus: answers go from 0 to 52
     private const double TrainFrac = 0.2; // 20% of the sums train the model
     private const int Width = 28;         // how many numbers the vector at each position holds
     private const int Batch = 128;        // sums read per training step
@@ -45,10 +45,10 @@ internal static class Program
         int cut = (int)(sums * TrainFrac + 0.5); // the first fifth trains; the rest is only measured
         Tensor trainX = allX.narrow(0, 0, cut), trainY = allY.narrow(0, 0, cut);
         Tensor testX = allX.narrow(0, cut, sums - cut), testY = allY.narrow(0, cut, sums - cut);
-        Console.WriteLine($"task: addition modulo {P} | {sums:N0} sums | train {cut:N0} | test {sums - cut:N0}");
+        Console.WriteLine($"task: addition modulo {Modulus} | {sums:N0} sums | train {cut:N0} | test {sums - cut:N0}");
 
         // ---- the network -------------------------------------------------
-        var model = new Network(P, Width);
+        var model = new Network(Modulus, Width);
         // The framework brings its own default initialisation: N(0,1) for an embedding,
         // a uniform range for a linear layer. This run starts every table from one narrow
         // normal instead, and that is what it needs: the same code without these four
@@ -128,15 +128,15 @@ internal static class Program
     {
         // A pair is one index from 0 to 2,808: divide by 53 for the first number,
         // keep the remainder for the second.
-        long[] order = torch.randperm(P * P).data<long>().ToArray();
+        long[] order = torch.randperm(Modulus * Modulus).data<long>().ToArray();
         long[] tokens = new long[order.Length * 2];
         long[] answers = new long[order.Length];
         for (int i = 0; i < order.Length; i++)
         {
-            long a = order[i] / P, b = order[i] % P;
+            long a = order[i] / Modulus, b = order[i] % Modulus;
             tokens[i * 2] = a;
             tokens[i * 2 + 1] = b;
-            answers[i] = (a + b) % P;
+            answers[i] = (a + b) % Modulus;
         }
         return (torch.tensor(tokens).reshape(order.Length, 2), torch.tensor(answers));
     }

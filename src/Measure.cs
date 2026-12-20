@@ -13,7 +13,7 @@ internal static class Measure
         if (Parse(expression) is not (long a, long b)) return;
         double[] probs = Distribution(model, a, b);
         int[] ranked = [.. Enumerable.Range(0, probs.Length).OrderByDescending(i => probs[i]).Take(3)];
-        string best = ranked[0] == (a + b) % Program.P ? "ok" : "wrong";
+        string best = ranked[0] == (a + b) % Program.Modulus ? "ok" : "wrong";
         string top = string.Join(", ", ranked.Select(i => $"{i} ({probs[i] * 100:F0}%)"));
         Console.WriteLine($"inference {a}+{b} = {ranked[0]}  [{best}]  top: {top}");
     }
@@ -23,7 +23,7 @@ internal static class Measure
     {
         if (Parse(expression) is not (long a, long b)) return;
         double[] probs = Distribution(model, a, b);
-        int answer = (int)((a + b) % Program.P);
+        int answer = (int)((a + b) % Program.Modulus);
         string path = Path.Combine(directory, "grokking-probabilities.svg");
         Plot.WriteDistribution(probs, answer, $"The chance the network gives to each answer, for {a} + {b}", path);
         Console.WriteLine($"drew {path}: {probs[answer] * 100:F1}% on {answer}");
@@ -43,6 +43,6 @@ internal static class Measure
         string[] parts = expression.Split('+');
         if (parts.Length != 2 || !long.TryParse(parts[0].Trim(), out long a) || !long.TryParse(parts[1].Trim(), out long b))
             return null;
-        return (((a % Program.P) + Program.P) % Program.P, ((b % Program.P) + Program.P) % Program.P);
+        return (((a % Program.Modulus) + Program.Modulus) % Program.Modulus, ((b % Program.Modulus) + Program.Modulus) % Program.Modulus);
     }
 }

@@ -38,7 +38,7 @@ internal sealed class Network : torch.nn.Module<Tensor, Tensor>
 
         // --- attention, one head: each token reads the other and itself -------
         Tensor h = RmsNorm(x);
-        // The score of two tokens is the dot product of their two questions.
+        // The match between two tokens is the dot product of their questions.
         Tensor q = _wq.forward(h);
         Tensor shares = (q.matmul(q.transpose(1, 2)) / Math.Sqrt(_width)).softmax(-1);
         // Each token takes a weighted mix of the two vectors, and one projection
