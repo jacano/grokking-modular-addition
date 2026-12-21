@@ -40,10 +40,10 @@ internal sealed class Network : torch.nn.Module<Tensor, Tensor>
         Tensor h = RmsNorm(x);
         // The match between two tokens is the dot product of their questions.
         Tensor q = _wq.forward(h);
-        Tensor shares = (q.matmul(q.transpose(1, 2)) / Math.Sqrt(_width)).softmax(-1);
+        Tensor attentionWeights = (q.matmul(q.transpose(1, 2)) / Math.Sqrt(_width)).softmax(-1);
         // Each token takes a weighted mix of the two vectors, and one projection
         // turns the mix back into the width this block works in.
-        x = x + _wo.forward(shares.matmul(_wv.forward(h)));
+        x = x + _wo.forward(attentionWeights.matmul(_wv.forward(h)));
 
         // --- MLP: one hidden layer of the same width, the non-linearity, and back
         x = x + _fc2.forward(relu(_fc1.forward(RmsNorm(x))));

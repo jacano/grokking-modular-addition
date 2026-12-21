@@ -1,5 +1,7 @@
 # Grokking in a tiny transformer
 
+[![Validate](https://github.com/jacano/grokking-torchsharp/actions/workflows/ci.yml/badge.svg)](https://github.com/jacano/grokking-torchsharp/actions/workflows/ci.yml)
+
 This repository is the companion code for the article
 **[Grokking: the jump from memory to rule](https://jacano.github.io/blog/grokking-from-memory-to-rule/)**.
 
@@ -47,10 +49,10 @@ public override Tensor forward(Tensor index)
     Tensor h = RmsNorm(x);
     // The score of two tokens is the dot product of their two questions.
     Tensor q = _wq.forward(h);
-    Tensor shares = (q.matmul(q.transpose(1, 2)) / Math.Sqrt(_width)).softmax(-1);
+    Tensor attentionWeights = (q.matmul(q.transpose(1, 2)) / Math.Sqrt(_width)).softmax(-1);
     // Each token takes a weighted mix of the two vectors, and one projection
     // turns the mix back into the width this block works in.
-    x = x + _wo.forward(shares.matmul(_wv.forward(h)));
+    x = x + _wo.forward(attentionWeights.matmul(_wv.forward(h)));
 
     // --- MLP: one hidden layer of the same width, the non-linearity, and back
     x = x + _fc2.forward(relu(_fc1.forward(RmsNorm(x))));
@@ -178,6 +180,7 @@ and the two worth knowing here are:
 | command | what it does |
 | --- | --- |
 | `make control` | the same run with the decay at zero, which never learns the rule |
+| `make seeds` | the five seed runs behind the README, in `runs/seeds/` |
 | `make figures` | redraw the three CSV charts from the existing run |
 | `make run ARGS="--seed 3"` | another seed, for the run that ends at 97.2% |
 
@@ -185,8 +188,16 @@ and the two worth knowing here are:
 
 The run uses `lr = 0.01`, `wd = 0.005`, 12,000 steps of 128 sums each, and the last 2,000 steps take
 the learning rate to zero, so it settles instead of ending on an oscillation. Five
-seeds measured on this code end between 97.2% and 100% of the unseen sums: 42 and 7 at
-100%, seed 1 at 99.9%, seed 2 at 99.4%, and seed 3 at 97.2%.
+seeds measured on this code end between 97.2% and 100% of the unseen sums. `make seeds`
+runs all five and writes their CSVs to `runs/seeds/`:
+
+| seed | unseen accuracy at 12,000 |
+| ---: | ---: |
+| 42 | 100.0% |
+| 7 | 100.0% |
+| 1 | 99.9% |
+| 2 | 99.4% |
+| 3 | 97.2% |
 
 The batch is a choice too, and a narrow one: 32 and 64 leave the step too noisy
 (54.6% and 75.9% of the unseen sums at 12,000 steps), 128 and 256 reach 100%, and
@@ -241,3 +252,7 @@ The framework also brings its own random numbers, so the seed decides the initia
 weights and the split of the sums. Change the seed and you get a different run of the
 same experiment: the jump moves and the curve changes shape, though the five seeds
 measured here all end in the high nineties. The run in this repository is seed 42.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

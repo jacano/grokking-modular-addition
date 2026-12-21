@@ -13,13 +13,14 @@ ARGS   ?=
 
 .DEFAULT_GOAL := validate
 
-.PHONY: help build lint format validate run control figures clean publish status
+.PHONY: help build lint format validate run control seeds figures clean publish status
 
 help:
 	@echo make build      compile in Release
 	@echo make validate   build and check the formatting
 	@echo make run        the full run: 12,000 steps, about 15 seconds
 	@echo make control    the run without weight decay: the rule never arrives
+	@echo make seeds      the five seed runs behind the README, about 75 seconds
 	@echo make figures    redraw the three CSV charts from runs/grokking.csv
 	@echo make clean      remove the build output
 	@echo make publish MESSAGE=what changed   validate, commit and push
@@ -50,6 +51,13 @@ run: build
 control: build
 	$(DOTNET) run -c Release --no-build -- --wd 0 $(ARGS)
 	git checkout -- runs figures
+
+seeds: build
+	$(DOTNET) run -c Release --no-build -- --seed 42 --out runs/seeds/grokking-seed-42.csv --no-figures
+	$(DOTNET) run -c Release --no-build -- --seed 7 --out runs/seeds/grokking-seed-7.csv --no-figures
+	$(DOTNET) run -c Release --no-build -- --seed 1 --out runs/seeds/grokking-seed-1.csv --no-figures
+	$(DOTNET) run -c Release --no-build -- --seed 2 --out runs/seeds/grokking-seed-2.csv --no-figures
+	$(DOTNET) run -c Release --no-build -- --seed 3 --out runs/seeds/grokking-seed-3.csv --no-figures
 
 figures: build
 	$(DOTNET) run -c Release --no-build -- --figures

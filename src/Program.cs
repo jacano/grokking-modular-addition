@@ -41,13 +41,16 @@ internal static class Program
             return;
         }
 
+        string csvPath = StringArg(args, "out", CsvPath);
+
         if (Array.IndexOf(args, "--figures") >= 0)
         {
-            Plot.WriteFigures(CsvPath, FigDir);
+            Plot.WriteFigures(csvPath, FigDir);
             Console.WriteLine($"wrote the figures to {FigDir}/");
             return;
         }
 
+        bool drawFigures = Array.IndexOf(args, "--no-figures") < 0;
         torch.manual_seed((int)Flag(args, "seed", Seed)); // the framework brings its own random numbers
         double wd = Flag(args, "wd", Wd);
         var started = DateTime.UtcNow;
@@ -64,7 +67,7 @@ internal static class Program
         var model = new Network(Modulus, Width);
         // The framework brings its own default initialisation: N(0,1) for an embedding,
         // a uniform range for a linear layer. This run starts every table from one narrow
-        // normal instead, and that is what it needs: the same code without these four
+        // normal instead, and that is what it needs: the same code without these
         // lines ends at 80.7% of the unseen sums instead of 100%.
         using (torch.no_grad())
             foreach ((string _, Parameter parameter) in model.named_parameters())
@@ -77,7 +80,7 @@ internal static class Program
         // tuned with. AdamW would shrink the weights after the step, and this task
         // never jumps that way: see the README.
         using var optimiser = optim.Adam(model.parameters(), lr: Lr, beta1: 0.85, beta2: 0.99, weight_decay: wd);
-        Directory.CreateDirectory(Path.GetDirectoryName(CsvPath) ?? ".");
+        Directory.CreateDirectory(Path.GetDirectoryName(csvPath) ?? ".");
 
         (double Loss, double Acc) Check(Tensor x, Tensor y)
         {
@@ -91,7 +94,7 @@ internal static class Program
             }
         }
 
-        using (var csv = new StreamWriter(CsvPath)) // closed before the figures read it back
+        using (var csv = new StreamWriter(csvPath)) // closed before the figures read it back
         {
             csv.NewLine = "\n";
             csv.WriteLine("step,train_loss,train_acc,test_loss,test_acc,param_norm");
@@ -130,10 +133,13 @@ internal static class Program
         }
 
         // ---- the figures, and what the network answers --------------------
-        Plot.WriteFigures(CsvPath, FigDir);
-        Console.WriteLine($"wrote the figures to {FigDir}/");
+        if (drawFigures)
+        {
+            Plot.WriteFigures(csvPath, FigDir);
+            Console.WriteLine($"wrote the figures to {FigDir}/");
+        }
         foreach (string sum in new[] { "12+35", "7+44", "50+50", "0+13" }) Measure.Show(model, sum);
-        Measure.Draw(model, "12+35", FigDir);
+        if (drawFigures) Measure.Draw(model, "12+35", FigDir);
         Console.WriteLine($"total {(DateTime.UtcNow - started).TotalSeconds:F0}s");
     }
 
@@ -170,12 +176,20 @@ internal static class Program
             : fallback;
     }
 
+    private static string StringArg(string[] args, string name, string fallback)
+    {
+        int at = Array.IndexOf(args, "--" + name);
+        return at >= 0 && at + 1 < args.Length ? args[at + 1] : fallback;
+    }
+
     private static void Usage()
     {
         Console.WriteLine("Usage: dotnet run -c Release -- [options]");
         Console.WriteLine("  --seed N      random seed (default 42)");
         Console.WriteLine("  --wd X        weight decay (default 0.005; 0 is the control)");
-        Console.WriteLine("  --figures     redraw the three CSV charts from runs/grokking.csv and exit");
+        Console.WriteLine("  --out PATH    CSV path (default runs/grokking.csv)");
+        Console.WriteLine("  --figures     redraw the three CSV charts from the CSV and exit");
+        Console.WriteLine("  --no-figures  do not redraw the figures (for a seed run)");
         Console.WriteLine("  --help        show this text");
     }
 }
