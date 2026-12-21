@@ -4,9 +4,11 @@ This repository is the companion code for the article
 **[Grokking: the jump from memory to rule](https://jacano.github.io/blog/grokking-from-memory-to-rule/)**.
 
 It trains a small transformer on addition modulo 53 and shows the moment when the
-model stops memorizing and starts generalizing. The experiment is two C# files: the
-task, the model, the training loop and the figures. TorchSharp carries the automatic
-differentiation, so the model is one class and the training loop is a handful of lines.
+model stops memorizing and starts generalizing. The experiment is four C# files: the
+task and the training loop in `Program.cs`, the model in `Network.cs`, the final
+measurements in `Measure.cs`, and the figures in `Plot.cs`. TorchSharp carries the
+automatic differentiation, so the model is one class and the training loop is a
+handful of lines.
 
 | Property | Value |
 | --- | ---: |
@@ -128,9 +130,10 @@ that one setting changed.
 | with decay 0.005 | **100%** | 11.3 |
 | no decay | 20.1% | 37.7 |
 
-Without the decay the model memorizes every training sum by step 1,000 and answers
-20.1% of the unseen sums for the next 11,000 steps. The size of the weights climbs
-to 38 because nothing in the run charges for it, and the unseen loss reaches 59.
+Without the decay the model memorizes every training sum by step 1,000. From then
+on it answers between 18.5% and 20.2% of the unseen sums, and ends at 20.1%. The
+size of the weights climbs to 38 because nothing in the run charges for it, and
+the unseen loss reaches 59.
 
 ```bash
 dotnet run -c Release -- --wd 0
@@ -175,7 +178,10 @@ and the two worth knowing here are:
 | command | what it does |
 | --- | --- |
 | `make control` | the same run with the decay at zero, which never learns the rule |
+| `make figures` | redraw the three CSV charts from the existing run |
 | `make run ARGS="--seed 3"` | another seed, for the run that ends at 97.2% |
+
+`dotnet run -c Release -- --help` lists every flag.
 
 The run uses `lr = 0.01`, `wd = 0.005`, 12,000 steps of 128 sums each, and the last 2,000 steps take
 the learning rate to zero, so it settles instead of ending on an oscillation. Five
@@ -212,8 +218,8 @@ get right:
 
 - **The initialisation.** A framework starts an embedding at `N(0, 1)` and a linear
   layer in a uniform range. The article uses one narrow normal for every table, so
-  this file sets it in four lines. Measured by the size of the weights, the run
-  then starts at 6.6. Without those four lines the same run starts at 38 and ends
+  this file sets it in a few lines. Measured by the size of the weights, the run
+  then starts at 6.6. Without that initialisation the same run starts at 38 and ends
   at 80.7% of the unseen sums.
 - **The decay is not the same decay.** `AdamW` subtracts the decay from the weight
   outside the update, and `Adam` adds it to the gradient, which is the form this run

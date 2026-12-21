@@ -33,9 +33,12 @@ internal static class Measure
     private static double[] Distribution(torch.nn.Module<Tensor, Tensor> model, long a, long b)
     {
         using var scope = torch.NewDisposeScope();
-        Tensor prompt = torch.tensor(new long[] { a, b }).reshape(1, 2);
-        Tensor probs = model.forward(prompt).squeeze(0).softmax(0);
-        return [.. probs.data<float>().ToArray().Select(value => (double)value)];
+        using (torch.no_grad())
+        {
+            Tensor prompt = torch.tensor(new long[] { a, b }).reshape(1, 2);
+            Tensor probs = model.forward(prompt).squeeze(0).softmax(0);
+            return [.. probs.data<float>().ToArray().Select(value => (double)value)];
+        }
     }
 
     private static (long A, long B)? Parse(string expression)

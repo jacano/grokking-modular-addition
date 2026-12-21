@@ -35,6 +35,19 @@ internal static class Program
 
     private static void Main(string[] args)
     {
+        if (Array.IndexOf(args, "--help") >= 0 || Array.IndexOf(args, "-h") >= 0)
+        {
+            Usage();
+            return;
+        }
+
+        if (Array.IndexOf(args, "--figures") >= 0)
+        {
+            Plot.WriteFigures(CsvPath, FigDir);
+            Console.WriteLine($"wrote the figures to {FigDir}/");
+            return;
+        }
+
         torch.manual_seed((int)Flag(args, "seed", Seed)); // the framework brings its own random numbers
         double wd = Flag(args, "wd", Wd);
         var started = DateTime.UtcNow;
@@ -69,10 +82,13 @@ internal static class Program
         (double Loss, double Acc) Check(Tensor x, Tensor y)
         {
             using var scope = torch.NewDisposeScope();
-            Tensor logits = model.forward(x);
-            double loss = lossFn.forward(logits, y).item<float>();
-            double acc = logits.argmax(-1).eq(y).sum().item<long>() / (double)x.shape[0];
-            return (loss, acc);
+            using (torch.no_grad())
+            {
+                Tensor logits = model.forward(x);
+                double loss = lossFn.forward(logits, y).item<float>();
+                double acc = logits.argmax(-1).eq(y).sum().item<long>() / (double)x.shape[0];
+                return (loss, acc);
+            }
         }
 
         using (var csv = new StreamWriter(CsvPath)) // closed before the figures read it back
@@ -152,5 +168,14 @@ internal static class Program
         return at >= 0 && at + 1 < args.Length
             ? double.Parse(args[at + 1], CultureInfo.InvariantCulture)
             : fallback;
+    }
+
+    private static void Usage()
+    {
+        Console.WriteLine("Usage: dotnet run -c Release -- [options]");
+        Console.WriteLine("  --seed N      random seed (default 42)");
+        Console.WriteLine("  --wd X        weight decay (default 0.005; 0 is the control)");
+        Console.WriteLine("  --figures     redraw the three CSV charts from runs/grokking.csv and exit");
+        Console.WriteLine("  --help        show this text");
     }
 }

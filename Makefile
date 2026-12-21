@@ -13,15 +13,17 @@ ARGS   ?=
 
 .DEFAULT_GOAL := validate
 
-.PHONY: help build lint format validate run control clean publish status
+.PHONY: help build lint format validate run control figures clean publish status
 
 help:
 	@echo make build      compile in Release
 	@echo make validate   build and check the formatting
 	@echo make run        the full run: 12,000 steps, about 15 seconds
 	@echo make control    the run without weight decay: the rule never arrives
+	@echo make figures    redraw the three CSV charts from runs/grokking.csv
 	@echo make clean      remove the build output
 	@echo make publish MESSAGE=what changed   validate, commit and push
+	@echo make status     show the working tree and the branch
 	@echo Extra flags go through ARGS, as in: make run ARGS=--seed 7
 
 build:
@@ -48,6 +50,9 @@ run: build
 control: build
 	$(DOTNET) run -c Release --no-build -- --wd 0 $(ARGS)
 	git checkout -- runs figures
+
+figures: build
+	$(DOTNET) run -c Release --no-build -- --figures
 
 clean:
 	$(DOTNET) clean
