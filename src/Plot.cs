@@ -85,17 +85,17 @@ public static class Plot
         double last = rows[^1].Step;
         const string xLabel = "training step";
 
-        // 1. The cliff: accuracy on the training sums, on the unseen sums whose reverse
+        // 1. The cliff: accuracy on the studied sums, on the unseen sums whose reverse
         //    was trained, and on the sums that are new in both orders.
         string accuracy = Chart(
-            "Accuracy on training, reversed and new sums",
+            "Studied, reversed and new sums that the network gets right",
             xLabel,
-            "exact-match accuracy",
+            "sums right",
             last, -0.02, 1.05,
             [0.0, 0.25, 0.5, 0.75, 1.0],
             v => F(v * 100.0, 0) + "%",
             [
-                new Series { Label = "training sums", Color = "#2563eb", Points = rows.Select(r => (r.Step, r.TrainAcc)).ToList() },
+                new Series { Label = "studied sums", Color = "#2563eb", Points = rows.Select(r => (r.Step, r.TrainAcc)).ToList() },
                 new Series { Label = "reversed sums", Color = "#f59e0b", Points = rows.Select(r => (r.Step, r.ReversedAcc)).ToList() },
                 new Series { Label = "new sums", Color = "#dc2626", Width = 3.4, Points = rows.Select(r => (r.Step, r.NewAcc)).ToList() },
             ],
@@ -110,14 +110,14 @@ public static class Plot
         double worst = rows.Max(r => Math.Max(r.TrainLoss, r.NewLoss));
         double ceiling = new[] { 10.0, 20.0, 30.0, 50.0, 100.0, 300.0 }.FirstOrDefault(c => c >= worst, 300.0);
         string loss = Chart(
-            "The training loss falls while the loss on the new sums climbs",
+            "The loss on the studied sums falls while the loss on the new sums climbs",
             xLabel,
             "loss on the answer (log scale)",
             last, Log10(0.01), Log10(ceiling),
             [Log10(0.01), Log10(0.1), Log10(1.0), Log10(10.0)],
             v => { double value = Math.Pow(10.0, v); return value >= 1.0 ? F(value, 0) : F(value, 2); },
             [
-                new Series { Label = "training sums", Color = "#2563eb", Points = rows.Select(r => (r.Step, Log10(r.TrainLoss))).ToList() },
+                new Series { Label = "studied sums", Color = "#2563eb", Points = rows.Select(r => (r.Step, Log10(r.TrainLoss))).ToList() },
                 new Series { Label = "new sums", Color = "#dc2626", Points = rows.Select(r => (r.Step, Log10(r.NewLoss))).ToList() },
             ],
             null,
@@ -140,7 +140,7 @@ public static class Plot
             ],
             new RightAxis
             {
-                Label = "accuracy on the new sums",
+                Label = "new sums right",
                 Min = 0.0,
                 Max = 1.0,
                 Ticks = [0.0, 0.25, 0.5, 0.75, 1.0],
@@ -222,7 +222,7 @@ public static class Plot
         string[] steps = [.. rows[0].Skip(3).Select(name => name["right_".Length..])];
         // The colour of the cells: studied in one order or the other, new and right, new and wrong.
         (string Colour, string Label)[] groups =
-            [("#cbd5e1", "studied, in this order or the other"), ("#1d4ed8", "new, right answer"), ("#fca5a5", "new, wrong answer")];
+            [("#cbd5e1", "studied or reversed"), ("#1d4ed8", "new, right"), ("#fca5a5", "new, wrong")];
 
         StringBuilder svg = Canvas("Every sum from 0 + 0 to 52 + 52, at 3 moments of the training", 400, left);
         double legendX = left;
@@ -243,7 +243,7 @@ public static class Plot
             int fresh = rows.Skip(1).Count(row => row[2] == "new");
             int right = rows.Skip(1).Count(row => row[2] == "new" && row[3 + panel] == "1");
             string step = int.Parse(steps[panel], CultureInfo.InvariantCulture).ToString("N0", CultureInfo.InvariantCulture);
-            svg.Append($"<text x=\"{x0}\" y=\"{top - 12}\" font-size=\"14\" font-weight=\"600\" fill=\"#0f172a\">step {step}: {F(100.0 * right / fresh, 1)}% of the new sums</text>\n");
+            svg.Append($"<text x=\"{x0}\" y=\"{top - 12}\" font-size=\"14\" font-weight=\"600\" fill=\"#0f172a\">step {step}: {F(100.0 * right / fresh, 1)}% of new sums right</text>\n");
             for (int colour = 0; colour < groups.Length; colour++)
             {
                 // Neighbours of the same colour in a row are one rectangle, which keeps the file small.
@@ -274,7 +274,7 @@ public static class Plot
         int turns = (int)rows[0][1], hop = Enumerable.Range(1, rows.Length - 1).First(h => h * turns % rows.Length == 1);
         const double radius = 200.0, centreY = 288.0;
 
-        StringBuilder svg = Canvas("Where the network keeps each number", 520, 30);
+        StringBuilder svg = Canvas("The 53 numbers, placed by their weights", 520, 30);
         for (int panel = 0; panel < 2; panel++)
         {
             double centreX = panel == 0 ? 222.0 : 678.0;
@@ -293,7 +293,7 @@ public static class Plot
                 double angle = (Math.Atan2(y, x) - zero) * way, far = Math.Sqrt(x * x + y * y) / reach * radius;
                 return (centreX + far * Math.Sin(angle), centreY - far * Math.Cos(angle));
             }
-            svg.Append($"<text x=\"{F(centreX, 0)}\" y=\"58\" font-size=\"14\" font-weight=\"600\" fill=\"#0f172a\" text-anchor=\"middle\">{(panel == 0 ? "step 1,000: memorized" : "step 12,000: the rule")}</text>\n");
+            svg.Append($"<text x=\"{F(centreX, 0)}\" y=\"58\" font-size=\"14\" font-weight=\"600\" fill=\"#0f172a\" text-anchor=\"middle\">{(panel == 0 ? "step 1,000" : "step 12,000")}</text>\n");
             for (int i = 0; i < rows.Length; i++)
             {
                 (double x, double y) = Place(i);
@@ -340,7 +340,7 @@ public static class Plot
             // for 100%, and in the middle of the band it landed next to the line for 50%.
             double labelX = Sx(until / 2.0);
             double labelY = (Sy(yTicks[^1]) + Sy(yTicks[^2])) / 2.0;
-            svg.Append($"<text x=\"{F(labelX, 1)}\" y=\"{F(labelY + 4.0, 1)}\" font-size=\"12\" fill=\"{TextColor}\" text-anchor=\"middle\">memorization</text>\n");
+            svg.Append($"<text x=\"{F(labelX, 1)}\" y=\"{F(labelY + 4.0, 1)}\" font-size=\"12\" fill=\"{TextColor}\" text-anchor=\"middle\">memorized</text>\n");
         }
 
         foreach (double tick in yTicks)

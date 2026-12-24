@@ -98,13 +98,13 @@ optimiser.step();
 ## The result
 
 The model cannot tell `a + b` from `b + a`: it has no position table, and the readout
-adds the two vectors. So an unseen sum whose reverse is in the training set is not new
+adds the two vectors. So an unseen sum whose reverse is a studied sum is not new
 to it. Of the 2,247 unseen sums, 452 are **reversed** and 1,795 are **new** in both
 orders. The program measures the two groups apart, and only the new sums show the rule.
 
-![Accuracy on training, reversed and new sums against the training step. Training and reversed sums reach 95% by step 1,000 while the new sums are at 0.2%. The new sums climb to 34% at step 5,000 and 85% at step 6,000, fall back to 71% at step 8,250, and reach 100% at step 12,000.](figures/grokking-cliff.svg)
+![Studied, reversed and new sums right against the training step. Studied and reversed sums reach 95% by step 1,000 while the new sums are at 0.2%. The new sums climb to 34% at step 5,000 and 85% at step 6,000, fall back to 71% at step 8,250, and reach 100% at step 12,000.](figures/grokking-cliff.svg)
 
-| step | training | reversed | new | all unseen | size of the weights |
+| step | studied | reversed | new | all unseen | size of the weights |
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 0 | 1.2% | 1.5% | 2.3% | 2.1% | 6.6 |
 | 750 | 91.6% | 90.7% | 0.1% | 18.3% | 18.0 |
@@ -120,7 +120,7 @@ The 20% of the unseen sums that the model gets right during the plateau are the
 reversed ones. It answers almost none of the new sums until step 4,000, and all of them
 at the end.
 
-![Cross-entropy loss on the answer, on a log scale. The training loss falls to 0.4 by step 750 while the loss on the new sums climbs to 14.5 at the same step, then falls to 0.08 as the rule arrives.](figures/grokking-loss.svg)
+![Cross-entropy loss on the answer, on a log scale. The loss on the studied sums falls to 0.4 by step 750 while the loss on the new sums climbs to 14.5 at the same step, then falls to 0.08 as the rule arrives.](figures/grokking-loss.svg)
 
 ![Two curves against the training step, each on its own axis. On the left axis the size of the weights rises from 6.6 to 18.0 in the first 750 steps, then falls to 11.3. On the right axis the accuracy on the new sums rises from 2% to 100%.](figures/grokking-norm.svg)
 
@@ -178,7 +178,7 @@ that one setting changed.
 | with decay 0.005 | 100% | **100%** | **100%** | 11.3 |
 | no decay | 100% | 0.0% | 20.1% | 37.7 |
 
-Without the decay the model memorizes its training sums, and it never answers more than
+Without the decay the model memorizes its studied sums, and it never answers more than
 0.2% of the new sums after step 1,000. The 20.1% of all the unseen sums are the reversed
 ones. The size of the weights climbs to 38 because nothing in the run charges for it, and
 the loss on the new sums reaches 74.
@@ -216,12 +216,12 @@ Each row of `runs/grokking.csv` has nine columns:
 | Column | Meaning |
 | --- | --- |
 | `step` | training step |
-| `train_loss` | cross-entropy on the answer over the 562 training sums |
+| `train_loss` | cross-entropy on the answer over the 562 studied sums |
 | `train_acc` | exact match on those sums |
 | `test_loss` | cross-entropy on the answer over all 2,247 unseen sums |
 | `test_acc` | exact match on the unseen sums |
 | `param_norm` | L2 norm of all 6,888 weights: the square root of the sum of their squares |
-| `reversed_acc` | exact match on the unseen sums whose reverse is a training sum |
+| `reversed_acc` | exact match on the unseen sums whose reverse is a studied sum |
 | `new_loss` | cross-entropy on the sums that are new in both orders |
 | `new_acc` | exact match on those new sums |
 
