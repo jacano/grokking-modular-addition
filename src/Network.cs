@@ -34,6 +34,9 @@ internal sealed class Network : torch.nn.Module<Tensor, Tensor>
         RegisterComponents();
     }
 
+    /// <summary>The table of number vectors: one row of 28 values for each number.</summary>
+    public Tensor Table => _embed.weight!;
+
     public override Tensor forward(Tensor index)
     {
         Tensor x = _embed.forward(index); // [B, 2, C]

@@ -67,13 +67,13 @@ public static class Plot
         value.ToString("F" + decimals, CultureInfo.InvariantCulture);
 
     /// <summary>The frame every figure starts with: a white card and a title.</summary>
-    private static StringBuilder Canvas(string title)
+    private static StringBuilder Canvas(string title, int height = 460, int left = 78)
     {
         StringBuilder svg = new();
-        svg.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"900\" height=\"460\" viewBox=\"0 0 900 460\" font-family=\"ui-sans-serif,system-ui,Segoe UI,Helvetica,Arial,sans-serif\">\n");
+        svg.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"900\" height=\"{height}\" viewBox=\"0 0 900 {height}\" font-family=\"ui-sans-serif,system-ui,Segoe UI,Helvetica,Arial,sans-serif\">\n");
         // A white card behind the chart, so the figure reads the same on a dark page.
-        svg.Append("<rect width=\"900\" height=\"460\" fill=\"#ffffff\"/>\n");
-        svg.Append($"<text x=\"78\" y=\"26\" font-size=\"17\" font-weight=\"600\" fill=\"{TextColor}\">{title}</text>\n");
+        svg.Append($"<rect width=\"900\" height=\"{height}\" fill=\"#ffffff\"/>\n");
+        svg.Append($"<text x=\"{left}\" y=\"26\" font-size=\"17\" font-weight=\"600\" fill=\"{TextColor}\">{title}</text>\n");
         return svg;
     }
 
@@ -205,6 +205,104 @@ public static class Plot
 
         svg.Append("</svg>\n");
         File.WriteAllText(outPath, svg.ToString());
+    }
+
+    /// <summary>The two figures of the inside: the sums it gets right, and where it keeps the numbers.</summary>
+    public static void WriteInside(string sumsPath, string numbersPath, string directory)
+    {
+        if (File.Exists(sumsPath)) File.WriteAllText(Path.Combine(directory, "grokking-sums.svg"), Sums(sumsPath));
+        if (File.Exists(numbersPath)) File.WriteAllText(Path.Combine(directory, "grokking-circle.svg"), Numbers(numbersPath));
+    }
+
+    /// <summary>All the sums as a square of 53 by 53, once per step of the CSV.</summary>
+    private static string Sums(string path)
+    {
+        const int n = Program.Modulus, cell = 5, gap = 22, left = 30, top = 92;
+        string[][] rows = [.. File.ReadLines(path).Select(line => line.Split(','))];
+        string[] steps = [.. rows[0].Skip(3).Select(name => name["right_".Length..])];
+        // The colour of the cells: studied in one order or the other, new and right, new and wrong.
+        (string Colour, string Label)[] groups =
+            [("#cbd5e1", "studied, in this order or the other"), ("#1d4ed8", "new, right answer"), ("#fca5a5", "new, wrong answer")];
+
+        StringBuilder svg = Canvas("Every sum from 0 + 0 to 52 + 52, at 3 moments of the training", 400, left);
+        double legendX = left;
+        foreach ((string colour, string label) in groups)
+        {
+            svg.Append($"<rect x=\"{F(legendX, 0)}\" y=\"40\" width=\"12\" height=\"12\" fill=\"{colour}\"/>\n");
+            svg.Append($"<text x=\"{F(legendX + 18, 0)}\" y=\"51\" font-size=\"13\" fill=\"{TextColor}\">{label}</text>\n");
+            legendX += 50 + label.Length * 6.6;
+        }
+        for (int panel = 0; panel < steps.Length; panel++)
+        {
+            int x0 = left + panel * (n * cell + gap);
+            int group(int a, int b)
+            {
+                string[] row = rows[1 + a * n + b];
+                return row[2] != "new" ? 0 : row[3 + panel] == "1" ? 1 : 2;
+            }
+            int fresh = rows.Skip(1).Count(row => row[2] == "new");
+            int right = rows.Skip(1).Count(row => row[2] == "new" && row[3 + panel] == "1");
+            string step = int.Parse(steps[panel], CultureInfo.InvariantCulture).ToString("N0", CultureInfo.InvariantCulture);
+            svg.Append($"<text x=\"{x0}\" y=\"{top - 12}\" font-size=\"14\" font-weight=\"600\" fill=\"#0f172a\">step {step}: {F(100.0 * right / fresh, 1)}% of the new sums</text>\n");
+            for (int colour = 0; colour < groups.Length; colour++)
+            {
+                // Neighbours of the same colour in a row are one rectangle, which keeps the file small.
+                StringBuilder shape = new();
+                for (int b = 0; b < n; b++)
+                    for (int a = 0; a < n; a++)
+                    {
+                        if (group(a, b) != colour) continue;
+                        int from = a;
+                        while (a + 1 < n && group(a + 1, b) == colour) a++;
+                        shape.Append($"M{from} {n - 1 - b}h{a - from + 1}v1H{from}z");
+                    }
+                svg.Append($"<path transform=\"translate({x0} {top}) scale({cell})\" fill=\"{groups[colour].Colour}\" shape-rendering=\"crispEdges\" d=\"{shape}\"/>\n");
+            }
+            svg.Append($"<text x=\"{x0 + n * cell / 2}\" y=\"{top + n * cell + 20}\" font-size=\"13\" fill=\"{TextColor}\" text-anchor=\"middle\">first number, 0 to 52</text>\n");
+        }
+        double middle = top + n * cell / 2.0;
+        svg.Append($"<text x=\"18\" y=\"{F(middle, 1)}\" font-size=\"13\" fill=\"{TextColor}\" text-anchor=\"middle\" transform=\"rotate(-90 18 {F(middle, 1)})\">second number, 0 to 52</text>\n");
+        svg.Append("</svg>\n");
+        return svg.ToString();
+    }
+
+    /// <summary>Where the network keeps each number, after memorizing and at the end.</summary>
+    private static string Numbers(string path)
+    {
+        double[][] rows = [.. File.ReadLines(path).Skip(1).Select(line => line.Split(',').Select(Num).ToArray())];
+        // Numbers next to each other on the circle differ by the inverse of the number of turns.
+        int turns = (int)rows[0][1], hop = Enumerable.Range(1, rows.Length - 1).First(h => h * turns % rows.Length == 1);
+        const double radius = 200.0, centreY = 288.0;
+
+        StringBuilder svg = Canvas("Where the network keeps each number", 520, 30);
+        for (int panel = 0; panel < 2; panel++)
+        {
+            double centreX = panel == 0 ? 222.0 : 678.0;
+            (double X, double Y) At(int number) => (rows[number][2 + panel * 2], rows[number][3 + panel * 2]);
+            double reach = Enumerable.Range(0, rows.Length).Max(i => Math.Sqrt(Math.Pow(At(i).X, 2) + Math.Pow(At(i).Y, 2)));
+            // Turn the drawing so that 0 is at the top and the numbers grow clockwise.
+            double zero = Math.Atan2(At(0).Y, At(0).X);
+            double way = Enumerable.Range(0, rows.Length).Sum(i =>
+            {
+                (double X, double Y) p = At(i), q = At((i + hop) % rows.Length);
+                return p.X * q.Y - p.Y * q.X;
+            }) > 0 ? 1.0 : -1.0;
+            (double X, double Y) Place(int number)
+            {
+                (double x, double y) = At(number);
+                double angle = (Math.Atan2(y, x) - zero) * way, far = Math.Sqrt(x * x + y * y) / reach * radius;
+                return (centreX + far * Math.Sin(angle), centreY - far * Math.Cos(angle));
+            }
+            svg.Append($"<text x=\"{F(centreX, 0)}\" y=\"58\" font-size=\"14\" font-weight=\"600\" fill=\"#0f172a\" text-anchor=\"middle\">{(panel == 0 ? "step 1,000: memorized" : "step 12,000: the rule")}</text>\n");
+            for (int i = 0; i < rows.Length; i++)
+            {
+                (double x, double y) = Place(i);
+                bool marked = i % hop == 0 && i / hop < 5; // 0 and the next four numbers of the circle
+                svg.Append($"<text x=\"{F(x, 1)}\" y=\"{F(y + 4.5, 1)}\" font-size=\"{(marked ? 14 : 12)}\" font-weight=\"{(marked ? 700 : 400)}\" fill=\"{(marked ? "#dc2626" : TextColor)}\" text-anchor=\"middle\">{i}</text>\n");
+            }
+        }
+        svg.Append("</svg>\n");
+        return svg.ToString();
     }
 
     private static string Chart(

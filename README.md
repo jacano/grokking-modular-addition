@@ -1,14 +1,15 @@
-# Grokking in a tiny transformer
+# Grokking modular addition in a tiny transformer
 
-[![Validate](https://github.com/jacano/grokking/actions/workflows/ci.yml/badge.svg)](https://github.com/jacano/grokking/actions/workflows/ci.yml)
+[![Validate](https://github.com/jacano/grokking-modular-addition/actions/workflows/ci.yml/badge.svg)](https://github.com/jacano/grokking-modular-addition/actions/workflows/ci.yml)
 
 This repository is the companion code for the article
 **[Grokking: from memorizing to understanding](https://jacano.github.io/blog/grokking-from-memory-to-rule/)**.
 
 It trains a small transformer on addition modulo 53 and shows the moment when the
-model stops memorizing and starts generalizing. The experiment is four C# files: the
+model stops memorizing and starts generalizing. The experiment is five C# files: the
 task and the training loop in `Program.cs`, the model in `Network.cs`, the final
-measurements in `Measure.cs`, and the figures in `Plot.cs`. TorchSharp carries the
+measurements in `Measure.cs`, the look at the stored numbers in `Inside.cs`, and the
+figures in `Plot.cs`. TorchSharp carries the
 automatic differentiation, so the model is one class and the training loop is a
 handful of lines.
 
@@ -128,6 +129,45 @@ on the left axis. The red line is the accuracy on the new sums on the
 right axis. The size grows while the model stores a table of answers, and it falls
 as the decay pulls the weights down and the rule takes over.
 
+The same result, sum by sum. Each small square is one of the 2,809 sums:
+
+![Three squares of 53 by 53 sums. At step 1,000 almost every new sum is wrong. At step 5,000 a third of them are right, spread over the whole square. At step 12,000 all of them are right.](figures/grokking-sums.svg)
+
+## The rule it finds
+
+The embedding table holds 28 values for each number. Read down the table, each column is
+a signal over the numbers 0 to 52, and such a signal is a sum of 26 waves plus a constant.
+A wave that goes round `k` times in 53 numbers puts the numbers on a circle. `Inside.cs`
+measures how much of the table each wave holds.
+
+- At step 1,000 the table uses all the waves. The largest three hold 21% of it.
+- At step 12,000 three waves hold 99.5% of it: `k` = 9, 14 and 8.
+
+![The 53 numbers seen from the side of the wave with 9 turns. At step 1,000 they are scattered. At step 12,000 they form a circle, and each number is next to the one that is 6 larger.](figures/grokking-circle.svg)
+
+On the circle of 9 turns, the next number is always 6 larger, because 9 × 6 = 54, which
+is 1 modulo 53. The figure shows the table from the side of that same wave at both steps,
+and each panel has its own scale.
+
+To check that the network uses the circles, the program changes the table of the trained
+network and asks the new sums again:
+
+| seed | share of the three largest | only those three | without them | only the four largest |
+| ---: | ---: | ---: | ---: | ---: |
+| 42 | 99.5% | 100.0% | 1.7% | 100.0% |
+| 7 | 99.5% | 100.0% | 3.8% | 100.0% |
+| 1 | 98.9% | 100.0% | 2.7% | 100.0% |
+| 2 | 84.0% | 56.2% | 1.2% | 100.0% |
+| 3 | 89.5% | 97.7% | 1.7% | 98.9% |
+
+Seed 2 uses four circles. One circle alone is not enough: for seed 42 it gives 4.3%.
+Without weight decay the circles never form: the three largest hold 19.2% of the table at
+step 1,000 and 19.6% at the end.
+
+This shows where the numbers are and that the answers need the circles. It does not follow
+the calculation through the attention step and the MLP.
+[Nanda et al.](https://arxiv.org/abs/2301.05217) do that for a similar network.
+
 ## The control
 
 Set the decay to zero and the run never gets there: `--wd 0` is the same program with
@@ -153,8 +193,8 @@ You need the .NET SDK 11 or newer. The first build downloads libtorch, which is 
 few hundred megabytes.
 
 ```bash
-git clone https://github.com/jacano/grokking
-cd grokking
+git clone https://github.com/jacano/grokking-modular-addition
+cd grokking-modular-addition
 make run
 ```
 
@@ -162,11 +202,13 @@ make run
 ship with Windows, and every target has a `dotnet` form for that case: `dotnet run -c
 Release` where the target says `make run`.
 
-The run takes about 15 seconds and writes two things:
+The run takes about 15 seconds and writes these files:
 
 | Where | What |
 | --- | --- |
 | `runs/grokking.csv` | the logged numbers of every step |
+| `runs/grokking-sums.csv` | every sum, its group, and whether the answer is right at steps 1,000, 5,000 and 12,000 |
+| `runs/grokking-numbers.csv` | the place of each number on the largest circle, at steps 1,000 and 12,000 |
 | `figures/` | the figures in this article |
 
 Each row of `runs/grokking.csv` has nine columns:
@@ -191,7 +233,7 @@ and the ones worth knowing here are:
 | `make control` | the same run with the decay at zero, which never learns the rule |
 | `make seeds` | the five seed runs behind the README, in `runs/seeds/` |
 | `make checks` | the comparisons with one setting changed, in `runs/checks/` |
-| `make figures` | redraw the three CSV charts from the existing run |
+| `make figures` | redraw the five figures that come from a CSV |
 | `make run ARGS="--seed 3"` | another seed, for the run that ends at 97.2% |
 
 `dotnet run -c Release -- --help` lists every flag.

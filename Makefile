@@ -22,7 +22,7 @@ help:
 	@echo make control    the run without weight decay: the rule never arrives
 	@echo make seeds      the five seed runs behind the README, about 75 seconds
 	@echo make checks     the nine comparisons of the README, about 2 minutes
-	@echo make figures    redraw the three CSV charts from runs/grokking.csv
+	@echo make figures    redraw the five figures that come from a CSV
 	@echo make clean      remove the build output
 	@echo make publish MESSAGE=what changed   validate, commit and push
 	@echo make status     show the working tree and the branch

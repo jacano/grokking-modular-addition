@@ -32,7 +32,12 @@ internal static class Program
     private const int Threads = 12;       // fixed, so every machine adds in the same order
 
     private const string CsvPath = "runs/grokking.csv";
+    private const string SumsPath = "runs/grokking-sums.csv";       // every sum, right or wrong
+    private const string NumbersPath = "runs/grokking-numbers.csv"; // where each number is stored
     private const string FigDir = "figures";
+
+    // The steps the figures compare: memorized, half way, and the end.
+    private static readonly int[] _snapshots = [1000, 5000, Steps];
 
     private static void Main(string[] args)
     {
@@ -47,6 +52,7 @@ internal static class Program
         if (Array.IndexOf(args, "--figures") >= 0)
         {
             Plot.WriteFigures(csvPath, FigDir);
+            Plot.WriteInside(SumsPath, NumbersPath, FigDir);
             Console.WriteLine($"wrote the figures to {FigDir}/");
             return;
         }
@@ -113,6 +119,10 @@ internal static class Program
             }
         }
 
+        // What the network is like at a few steps. Looking changes nothing in the training.
+        SortedDictionary<int, bool[]> rightAt = [];
+        SortedDictionary<int, Tensor> tableAt = [];
+
         using (var csv = new StreamWriter(csvPath)) // closed before the figures read it back
         {
             csv.NewLine = "\n";
@@ -150,15 +160,26 @@ internal static class Program
                 optimiser.step();  // Adam and the decay, one line
 
                 if ((step + 1) % EvalEvery == 0 || step == Steps - 1) LogRow(step + 1);
+                if (Array.IndexOf(_snapshots, step + 1) >= 0)
+                {
+                    rightAt[step + 1] = Inside.Right(model);
+                    tableAt[step + 1] = model.Table.detach().clone().DetachFromDisposeScope();
+                }
             }
         }
 
         // ---- the figures, and what the network answers --------------------
         if (drawFigures)
         {
+            Inside.WriteSums(SumsPath, trained, rightAt);
+            Inside.WriteNumbers(NumbersPath, tableAt[_snapshots[0]], tableAt[Steps]);
             Plot.WriteFigures(csvPath, FigDir);
+            Plot.WriteInside(SumsPath, NumbersPath, FigDir);
             Console.WriteLine($"wrote the figures to {FigDir}/");
         }
+        foreach (int step in new[] { _snapshots[0], Steps }) Inside.Describe(step, tableAt[step]);
+        foreach (int circles in new[] { 1, 3, 4 })
+            Inside.Test(model, circles, () => Check(newX, newY).Acc);
         foreach (string sum in new[] { "12+35", "7+44", "50+50", "0+13" }) Measure.Show(model, sum, trained);
         if (drawFigures) Measure.Draw(model, "12+35", FigDir);
         Console.WriteLine($"total {(DateTime.UtcNow - started).TotalSeconds:F0}s");
@@ -233,7 +254,7 @@ internal static class Program
         Console.WriteLine("  --readout-at N    read the answer from position 0 or 1 only");
         Console.WriteLine("  --adamw           decay outside the gradient");
         Console.WriteLine("  --out PATH    CSV path (default runs/grokking.csv)");
-        Console.WriteLine("  --figures     redraw the three CSV charts from the CSV and exit");
+        Console.WriteLine("  --figures     redraw the figures that come from a CSV and exit");
         Console.WriteLine("  --no-figures  do not redraw the figures (for a seed run)");
         Console.WriteLine("  --help        show this text");
     }
