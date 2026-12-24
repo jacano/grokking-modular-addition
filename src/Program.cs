@@ -29,6 +29,7 @@ internal static class Program
     private const int Anneal = 2000;      // the last N steps take the learning rate to zero
     private const int EvalEvery = 250;    // one logged row every N steps
     private const int Seed = 42;
+    private const int Threads = 12;       // fixed, so every machine adds in the same order
 
     private const string CsvPath = "runs/grokking.csv";
     private const string FigDir = "figures";
@@ -51,8 +52,16 @@ internal static class Program
         }
 
         bool drawFigures = Array.IndexOf(args, "--no-figures") < 0;
+        // The number of threads changes the order of the additions, and so the last digits.
+        // This run is long enough to turn those digits into another result, so it is fixed.
+        torch.set_num_threads((int)Flag(args, "threads", Threads));
         torch.manual_seed((int)Flag(args, "seed", Seed)); // the framework brings its own random numbers
         double wd = Flag(args, "wd", Wd);
+        // The comparisons of the README. The article uses none of them.
+        int batch = (int)Flag(args, "batch", Batch);
+        bool frameworkInit = Array.IndexOf(args, "--framework-init") >= 0;
+        int readoutAt = (int)Flag(args, "readout-at", -1);
+        bool adamW = Array.IndexOf(args, "--adamw") >= 0;
         var started = DateTime.UtcNow;
 
         // ---- the task ----------------------------------------------------
@@ -61,17 +70,25 @@ internal static class Program
         int cut = (int)(sums * TrainFrac + 0.5); // the first fifth trains; the rest is only measured
         Tensor trainX = allX.narrow(0, 0, cut), trainY = allY.narrow(0, 0, cut);
         Tensor testX = allX.narrow(0, cut, sums - cut), testY = allY.narrow(0, cut, sums - cut);
-        Console.WriteLine($"task: addition modulo {Modulus} | {sums:N0} sums | train {cut:N0} | test {sums - cut:N0}");
+        // The network cannot tell a + b from b + a, so an unseen sum whose reverse is in
+        // the training set is not new to it. The two groups are measured apart.
+        HashSet<(long, long)> trained = Trained(trainX);
+        (Tensor reversed, Tensor fresh) = SplitUnseen(testX, trained);
+        Tensor reversedX = testX.index_select(0, reversed), reversedY = testY.index_select(0, reversed);
+        Tensor newX = testX.index_select(0, fresh), newY = testY.index_select(0, fresh);
+        Console.WriteLine($"task: addition modulo {Modulus} | {sums:N0} sums | train {cut:N0} | test {sums - cut:N0}" +
+                          $" ({reversedY.shape[0]:N0} reversed, {newY.shape[0]:N0} new)");
 
         // ---- the network -------------------------------------------------
-        var model = new Network(Modulus, Width);
+        var model = new Network(Modulus, Width, readoutAt);
         // The framework brings its own default initialisation: N(0,1) for an embedding,
         // a uniform range for a linear layer. This run starts every table from one narrow
         // normal instead, and that is what it needs: the same code without these
         // lines ends at 80.7% of the unseen sums instead of 100%.
-        using (torch.no_grad())
-            foreach ((string _, Parameter parameter) in model.named_parameters())
-                parameter.normal_(0, 0.08);
+        if (!frameworkInit)
+            using (torch.no_grad())
+                foreach ((string _, Parameter parameter) in model.named_parameters())
+                    parameter.normal_(0, 0.08);
         Console.WriteLine($"network: {model.parameters().Sum(p => p.numel()):N0} params | width {Width} | one block");
 
         // ---- train, and log one row every EvalEvery steps ----------------
@@ -79,7 +96,9 @@ internal static class Program
         // Adam with the decay added to the gradient, and the two betas this run was
         // tuned with. AdamW would shrink the weights after the step, and this task
         // never jumps that way: see the README.
-        using var optimiser = optim.Adam(model.parameters(), lr: Lr, beta1: 0.85, beta2: 0.99, weight_decay: wd);
+        using optim.Optimizer optimiser = adamW
+            ? optim.AdamW(model.parameters(), lr: Lr, beta1: 0.85, beta2: 0.99, weight_decay: wd)
+            : optim.Adam(model.parameters(), lr: Lr, beta1: 0.85, beta2: 0.99, weight_decay: wd);
         Directory.CreateDirectory(Path.GetDirectoryName(csvPath) ?? ".");
 
         (double Loss, double Acc) Check(Tensor x, Tensor y)
@@ -97,16 +116,18 @@ internal static class Program
         using (var csv = new StreamWriter(csvPath)) // closed before the figures read it back
         {
             csv.NewLine = "\n";
-            csv.WriteLine("step,train_loss,train_acc,test_loss,test_acc,param_norm");
+            csv.WriteLine("step,train_loss,train_acc,test_loss,test_acc,param_norm,reversed_acc,new_loss,new_acc");
 
             void LogRow(int step)
             {
                 (double trainLoss, double trainAcc) = Check(trainX, trainY);
                 (double testLoss, double testAcc) = Check(testX, testY);
+                (_, double reversedAcc) = Check(reversedX, reversedY);
+                (double newLoss, double newAcc) = Check(newX, newY);
                 double size = ParamSize(model);
-                csv.WriteLine($"{step},{trainLoss:F6},{trainAcc:F6},{testLoss:F6},{testAcc:F6},{size:F4}");
+                csv.WriteLine($"{step},{trainLoss:F6},{trainAcc:F6},{testLoss:F6},{testAcc:F6},{size:F4},{reversedAcc:F6},{newLoss:F6},{newAcc:F6}");
                 csv.Flush();
-                Console.WriteLine($"step {step,6} | train loss {trainLoss:F4} acc {trainAcc * 100,5:F1}% | test loss {testLoss:F4} acc {testAcc * 100,5:F1}% | size {size:F3} | {(DateTime.UtcNow - started).TotalSeconds,5:F0}s");
+                Console.WriteLine($"step {step,6} | train loss {trainLoss:F4} acc {trainAcc * 100,5:F1}% | reversed acc {reversedAcc * 100,5:F1}% | new loss {newLoss:F4} acc {newAcc * 100,5:F1}% | size {size:F3} | {(DateTime.UtcNow - started).TotalSeconds,5:F0}s");
             }
 
             LogRow(0);
@@ -120,7 +141,7 @@ internal static class Program
                         group.LearningRate = Lr * (Steps - step) / (double)Anneal;
 
                 using var scope = torch.NewDisposeScope();
-                Tensor index = torch.randint(0, trainY.shape[0], new long[] { Batch });
+                Tensor index = torch.randint(0, trainY.shape[0], new long[] { batch });
                 Tensor logits = model.forward(trainX.index_select(0, index));
                 Tensor loss = lossFn.forward(logits, trainY.index_select(0, index));
 
@@ -138,7 +159,7 @@ internal static class Program
             Plot.WriteFigures(csvPath, FigDir);
             Console.WriteLine($"wrote the figures to {FigDir}/");
         }
-        foreach (string sum in new[] { "12+35", "7+44", "50+50", "0+13" }) Measure.Show(model, sum);
+        foreach (string sum in new[] { "12+35", "7+44", "50+50", "0+13" }) Measure.Show(model, sum, trained);
         if (drawFigures) Measure.Draw(model, "12+35", FigDir);
         Console.WriteLine($"total {(DateTime.UtcNow - started).TotalSeconds:F0}s");
     }
@@ -161,6 +182,25 @@ internal static class Program
             answers[i] = (a + b) % Modulus;
         }
         return (torch.tensor(tokens).reshape(order.Length, 2), torch.tensor(answers));
+    }
+
+    /// <summary>The pairs the network trains on.</summary>
+    private static HashSet<(long, long)> Trained(Tensor trainX)
+    {
+        long[] tokens = trainX.contiguous().data<long>().ToArray();
+        HashSet<(long, long)> pairs = [];
+        for (int i = 0; i < tokens.Length; i += 2) pairs.Add((tokens[i], tokens[i + 1]));
+        return pairs;
+    }
+
+    /// <summary>The rows of the unseen sums: the ones trained in the other order, and the new ones.</summary>
+    private static (Tensor Reversed, Tensor Fresh) SplitUnseen(Tensor testX, HashSet<(long, long)> trained)
+    {
+        long[] tokens = testX.contiguous().data<long>().ToArray();
+        List<long> reversed = [], fresh = [];
+        for (int i = 0; i < tokens.Length; i += 2)
+            (trained.Contains((tokens[i + 1], tokens[i])) ? reversed : fresh).Add(i / 2);
+        return (torch.tensor(reversed.ToArray()), torch.tensor(fresh.ToArray()));
     }
 
     /// <summary>One number for the whole network: how large the parameters are together.</summary>
@@ -187,6 +227,11 @@ internal static class Program
         Console.WriteLine("Usage: dotnet run -c Release -- [options]");
         Console.WriteLine("  --seed N      random seed (default 42)");
         Console.WriteLine("  --wd X        weight decay (default 0.005; 0 is the control)");
+        Console.WriteLine("  --threads N   threads (default 12; another number can change the result)");
+        Console.WriteLine("  --batch N     sums per training step (default 128)");
+        Console.WriteLine("  --framework-init  start from the TorchSharp defaults");
+        Console.WriteLine("  --readout-at N    read the answer from position 0 or 1 only");
+        Console.WriteLine("  --adamw           decay outside the gradient");
         Console.WriteLine("  --out PATH    CSV path (default runs/grokking.csv)");
         Console.WriteLine("  --figures     redraw the three CSV charts from the CSV and exit");
         Console.WriteLine("  --no-figures  do not redraw the figures (for a seed run)");

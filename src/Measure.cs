@@ -7,15 +7,16 @@ namespace Grokking;
 
 internal static class Measure
 {
-    /// <summary>Print the answer for "a+b" and the two runners-up.</summary>
-    public static void Show(torch.nn.Module<Tensor, Tensor> model, string expression)
+    /// <summary>Print the answer for "a+b", the two runners-up, and whether the sum was trained.</summary>
+    public static void Show(torch.nn.Module<Tensor, Tensor> model, string expression, HashSet<(long, long)> trained)
     {
         if (Parse(expression) is not (long a, long b)) return;
         double[] probs = Distribution(model, a, b);
         int[] ranked = [.. Enumerable.Range(0, probs.Length).OrderByDescending(i => probs[i]).Take(3)];
         string best = ranked[0] == (a + b) % Program.Modulus ? "ok" : "wrong";
+        string kind = trained.Contains((a, b)) ? "trained" : trained.Contains((b, a)) ? "reversed" : "new";
         string top = string.Join(", ", ranked.Select(i => $"{i} ({probs[i] * 100:F0}%)"));
-        Console.WriteLine($"inference {a}+{b} = {ranked[0]}  [{best}]  top: {top}");
+        Console.WriteLine($"inference {a}+{b} = {ranked[0]}  [{best}, {kind}]  top: {top}");
     }
 
     /// <summary>Draw the 53 chances the model gives to one sum, as one bar each.</summary>

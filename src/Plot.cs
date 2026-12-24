@@ -9,7 +9,7 @@ namespace Grokking;
 
 public sealed class Row
 {
-    public double Step, TrainLoss, TrainAcc, TestLoss, TestAcc, ParamSize;
+    public double Step, TrainLoss, TrainAcc, TestLoss, TestAcc, ParamSize, ReversedAcc, NewLoss, NewAcc;
 }
 
 internal sealed class Series
@@ -43,7 +43,7 @@ public static class Plot
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
             string[] parts = line.Split(',');
-            if (parts.Length < 6) continue;
+            if (parts.Length < 9) continue;
             rows.Add(new Row
             {
                 Step = Num(parts[0]),
@@ -52,6 +52,9 @@ public static class Plot
                 TestLoss = Num(parts[3]),
                 TestAcc = Num(parts[4]),
                 ParamSize = Num(parts[5]),
+                ReversedAcc = Num(parts[6]),
+                NewLoss = Num(parts[7]),
+                NewAcc = Num(parts[8]),
             });
         }
         return rows;
@@ -82,9 +85,10 @@ public static class Plot
         double last = rows[^1].Step;
         const string xLabel = "training step";
 
-        // 1. The cliff: accuracy on the training sums and on the unseen sums.
+        // 1. The cliff: accuracy on the training sums, on the unseen sums whose reverse
+        //    was trained, and on the sums that are new in both orders.
         string accuracy = Chart(
-            "Accuracy on training and unseen sums",
+            "Accuracy on training, reversed and new sums",
             xLabel,
             "exact-match accuracy",
             last, -0.02, 1.05,
@@ -92,20 +96,21 @@ public static class Plot
             v => F(v * 100.0, 0) + "%",
             [
                 new Series { Label = "training sums", Color = "#2563eb", Points = rows.Select(r => (r.Step, r.TrainAcc)).ToList() },
-                new Series { Label = "unseen sums", Color = "#dc2626", Width = 3.4, Points = rows.Select(r => (r.Step, r.TestAcc)).ToList() },
+                new Series { Label = "reversed sums", Color = "#f59e0b", Points = rows.Select(r => (r.Step, r.ReversedAcc)).ToList() },
+                new Series { Label = "new sums", Color = "#dc2626", Width = 3.4, Points = rows.Select(r => (r.Step, r.NewAcc)).ToList() },
             ],
             null,
-            rows.FirstOrDefault(r => r.TestAcc >= 0.5)?.Step ?? last * 0.15);
+            rows.FirstOrDefault(r => r.NewAcc >= 0.5)?.Step ?? last * 0.15);
         File.WriteAllText(Path.Combine(directory, "grokking-cliff.svg"), accuracy);
 
         // 2. What is happening underneath: the loss on the answer, log scale.
-        //    The unseen loss climbs above the training loss and stays there for
+        //    The loss on the new sums climbs above the training loss and stays there for
         //    thousands of steps, so the top of the axis follows the data.
         static double Log10(double v) => Math.Log10(Math.Max(v, 1e-4));
-        double worst = rows.Max(r => Math.Max(r.TrainLoss, r.TestLoss));
+        double worst = rows.Max(r => Math.Max(r.TrainLoss, r.NewLoss));
         double ceiling = new[] { 10.0, 20.0, 30.0, 50.0, 100.0, 300.0 }.FirstOrDefault(c => c >= worst, 300.0);
         string loss = Chart(
-            "The training loss falls while the unseen loss climbs",
+            "The training loss falls while the loss on the new sums climbs",
             xLabel,
             "loss on the answer (log scale)",
             last, Log10(0.01), Log10(ceiling),
@@ -113,13 +118,13 @@ public static class Plot
             v => { double value = Math.Pow(10.0, v); return value >= 1.0 ? F(value, 0) : F(value, 2); },
             [
                 new Series { Label = "training sums", Color = "#2563eb", Points = rows.Select(r => (r.Step, Log10(r.TrainLoss))).ToList() },
-                new Series { Label = "unseen sums", Color = "#dc2626", Points = rows.Select(r => (r.Step, Log10(r.TestLoss))).ToList() },
+                new Series { Label = "new sums", Color = "#dc2626", Points = rows.Select(r => (r.Step, Log10(r.NewLoss))).ToList() },
             ],
             null,
             null);
         File.WriteAllText(Path.Combine(directory, "grokking-loss.svg"), loss);
 
-        // 3. The pressure: the size of the weights and the unseen accuracy,
+        // 3. The pressure: the size of the weights and the accuracy on the new sums,
         //    each on its own axis.
         double maxSize = Math.Ceiling(rows.Max(r => r.ParamSize) * 1.05 / 5.0) * 5.0;
         string size = Chart(
@@ -131,11 +136,11 @@ public static class Plot
             v => F(v, 1),
             [
                 new Series { Label = "size of the weights", Color = "#2563eb", Points = rows.Select(r => (r.Step, r.ParamSize)).ToList() },
-                new Series { Label = "unseen accuracy", Color = "#dc2626", Points = rows.Select(r => (r.Step, r.TestAcc)).ToList(), Axis = 1 },
+                new Series { Label = "new sums", Color = "#dc2626", Points = rows.Select(r => (r.Step, r.NewAcc)).ToList(), Axis = 1 },
             ],
             new RightAxis
             {
-                Label = "unseen accuracy",
+                Label = "accuracy on the new sums",
                 Min = 0.0,
                 Max = 1.0,
                 Ticks = [0.0, 0.25, 0.5, 0.75, 1.0],

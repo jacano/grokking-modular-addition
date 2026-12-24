@@ -13,7 +13,7 @@ ARGS   ?=
 
 .DEFAULT_GOAL := validate
 
-.PHONY: help build lint format validate run control seeds figures clean publish status
+.PHONY: help build lint format validate run control seeds checks figures clean publish status
 
 help:
 	@echo make build      compile in Release
@@ -21,6 +21,7 @@ help:
 	@echo make run        the full run: 12,000 steps, about 15 seconds
 	@echo make control    the run without weight decay: the rule never arrives
 	@echo make seeds      the five seed runs behind the README, about 75 seconds
+	@echo make checks     the nine comparisons of the README, about 2 minutes
 	@echo make figures    redraw the three CSV charts from runs/grokking.csv
 	@echo make clean      remove the build output
 	@echo make publish MESSAGE=what changed   validate, commit and push
@@ -58,6 +59,19 @@ seeds: build
 	$(DOTNET) run -c Release --no-build -- --seed 1 --out runs/seeds/grokking-seed-1.csv --no-figures
 	$(DOTNET) run -c Release --no-build -- --seed 2 --out runs/seeds/grokking-seed-2.csv --no-figures
 	$(DOTNET) run -c Release --no-build -- --seed 3 --out runs/seeds/grokking-seed-3.csv --no-figures
+
+# One setting changed in each run. The data behind the comparisons of the README.
+CHECK = $(DOTNET) run -c Release --no-build -- --no-figures --out runs/checks
+checks: build
+	$(CHECK)/no-decay.csv --wd 0
+	$(CHECK)/batch-32.csv --batch 32
+	$(CHECK)/batch-64.csv --batch 64
+	$(CHECK)/batch-256.csv --batch 256
+	$(CHECK)/batch-512.csv --batch 512
+	$(CHECK)/framework-init.csv --framework-init
+	$(CHECK)/adamw.csv --adamw
+	$(CHECK)/readout-first.csv --readout-at 0
+	$(CHECK)/readout-last.csv --readout-at 1
 
 figures: build
 	$(DOTNET) run -c Release --no-build -- --figures

@@ -18,10 +18,12 @@ internal sealed class Network : torch.nn.Module<Tensor, Tensor>
     private readonly Linear _fc2;
     private readonly Linear _readout;
     private readonly int _width;
+    private readonly int _readoutAt;
 
-    public Network(int vocab, int width) : base(nameof(Network))
+    public Network(int vocab, int width, int readoutAt = -1) : base(nameof(Network))
     {
         _width = width;
+        _readoutAt = readoutAt;
         _embed = torch.nn.Embedding(vocab, width);
         _wq = torch.nn.Linear(width, width, hasBias: false);
         _wv = torch.nn.Linear(width, width, hasBias: false);
@@ -49,6 +51,8 @@ internal sealed class Network : torch.nn.Module<Tensor, Tensor>
         x = x + _fc2.forward(relu(_fc1.forward(RmsNorm(x))));
 
         // --- readout: the two vectors are added, because the answer is symmetric
+        // Reading one position only is a comparison of the README.
+        if (_readoutAt >= 0) return _readout.forward(x.select(1, _readoutAt));
         return _readout.forward(x.sum(new long[] { 1 })); // [B, answers]
     }
 
