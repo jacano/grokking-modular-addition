@@ -1,9 +1,9 @@
 # Grokking in a tiny transformer
 
-[![Validate](https://github.com/jacano/grokking-torchsharp/actions/workflows/ci.yml/badge.svg)](https://github.com/jacano/grokking-torchsharp/actions/workflows/ci.yml)
+[![Validate](https://github.com/jacano/grokking/actions/workflows/ci.yml/badge.svg)](https://github.com/jacano/grokking/actions/workflows/ci.yml)
 
 This repository is the companion code for the article
-**[Grokking: the jump from memory to rule](https://jacano.github.io/blog/grokking-from-memory-to-rule/)**.
+**[Grokking: from memorizing to understanding](https://jacano.github.io/blog/grokking-from-memory-to-rule/)**.
 
 It trains a small transformer on addition modulo 53 and shows the moment when the
 model stops memorizing and starts generalizing. The experiment is four C# files: the
@@ -153,8 +153,8 @@ You need the .NET SDK 11 or newer. The first build downloads libtorch, which is 
 few hundred megabytes.
 
 ```bash
-git clone https://github.com/jacano/grokking-torchsharp
-cd grokking-torchsharp
+git clone https://github.com/jacano/grokking
+cd grokking
 make run
 ```
 

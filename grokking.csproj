@@ -5,7 +5,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>grokking-torchsharp</AssemblyName>
+    <AssemblyName>grokking</AssemblyName>
     <RootNamespace>Grokking</RootNamespace>
     <!-- No culture anywhere: the CSV writes a dot for every decimal, on any machine. -->
     <InvariantGlobalization>true</InvariantGlobalization>
